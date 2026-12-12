@@ -1,0 +1,2310 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Juragan Kos Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f1ea;
+      color: #1c1917;
+      overflow-x: hidden;
+    }
+    .game-btn {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+    }
+    .game-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .game-btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    canvas#kosCanvas {
+      display: block;
+      width: 100%;
+      touch-action: manipulation;
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.2s ease-out forwards;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.04);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(120, 113, 108, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(120, 113, 108, 0.55);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#f4f1ea] text-stone-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"></div>
+
+  <!-- Top HUD -->
+  <header class="sticky top-0 z-30 bg-stone-900 text-stone-50 border-b border-stone-800 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5">
+      <!-- Primary Stats Row -->
+      <div class="flex flex-wrap items-center justify-between gap-2.5">
+        <!-- Brand + Level/XP -->
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="flex items-center gap-2 bg-amber-500/15 border border-amber-400/30 px-2.5 py-1.5 rounded-xl">
+            <span class="text-xl leading-none" aria-hidden="true">🏠</span>
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-amber-300 font-semibold leading-none">Juragan Kos</div>
+              <div class="text-sm font-extrabold text-white leading-tight">Lv.<span id="hudLevel">1</span> <span class="text-xs font-normal text-stone-300">(<span id="hudXp">0</span>/<span id="hudXpNext">100</span> XP)</span></div>
+            </div>
+          </div>
+
+          <!-- XP Progress Bar -->
+          <div class="hidden md:block w-32">
+            <div class="flex justify-between text-[10px] text-stone-400 mb-0.5">
+              <span>Progres Level</span>
+              <span id="hudXpPct">0%</span>
+            </div>
+            <div class="w-full h-2 bg-stone-800 rounded-full overflow-hidden">
+              <div id="hudXpBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Core Metrics: Kas, Hari/Tanggal, Penghuni, Reputasi -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <!-- Kas -->
+          <div class="bg-emerald-950/80 border border-emerald-700/50 px-3 py-1.5 rounded-xl">
+            <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Kas Kos</div>
+            <div id="hudKas" class="text-sm sm:text-base font-extrabold text-emerald-400 tabular-nums">Rp 3.500.000</div>
+          </div>
+
+          <!-- Hari / Tanggal + Speed -->
+          <div class="bg-stone-800/90 border border-stone-700 px-3 py-1.5 rounded-xl flex items-center gap-2.5">
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Hari ke-<span id="hudDay">1</span> • <span id="hudDate">1 Jan</span></div>
+              <div class="text-xs font-semibold text-amber-300">Siklus Tagihan: <span id="hudCycleDay">1</span>/30 hr</div>
+            </div>
+            <div class="flex items-center bg-stone-950 p-0.5 rounded-lg border border-stone-700">
+              <button id="btnPause" onclick="setSpeed(0)" title="Jeda" class="px-2 py-1 rounded-md text-xs font-bold transition">⏸</button>
+              <button id="btn1x" onclick="setSpeed(1)" title="Kecepatan 1x" class="px-2 py-1 rounded-md text-xs font-bold transition bg-amber-500 text-stone-950">1x</button>
+              <button id="btn2x" onclick="setSpeed(2)" title="Kecepatan 2x" class="px-2 py-1 rounded-md text-xs font-bold transition">2x</button>
+            </div>
+          </div>
+
+          <!-- Penghuni Aktif -->
+          <div class="bg-stone-800/90 border border-stone-700 px-3 py-1.5 rounded-xl">
+            <div class="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Penghuni Aktif</div>
+            <div id="hudOccupancy" class="text-sm font-bold text-white tabular-nums">0 / 3 Kamar</div>
+          </div>
+
+          <!-- Reputasi -->
+          <div class="bg-stone-800/90 border border-stone-700 px-3 py-1.5 rounded-xl">
+            <div class="text-[10px] uppercase tracking-wider text-stone-400 font-semibold">Reputasi</div>
+            <div class="text-sm font-bold text-amber-300 tabular-nums">⭐ <span id="hudReputation">50</span>/100</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Action Bar -->
+      <nav aria-label="Menu Utama Kos" class="mt-2.5 pt-2 border-t border-stone-800 flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5">
+        <button onclick="openModal('ads')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow">
+          <span>📣</span> Iklan
+        </button>
+        <button onclick="openModal('applicants')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🧑‍💼</span> Calon Penghuni
+          <span id="badgeApplicants" class="px-1.5 py-0.2 rounded-full text-[11px] font-bold bg-amber-400 text-stone-950">0</span>
+        </button>
+        <button onclick="openModal('warung')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🍜</span> Warung
+        </button>
+        <button onclick="openModal('facilities')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🛋️</span> Fasilitas Bersama
+        </button>
+        <button onclick="openModal('finance')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+          <span>💳</span> Keuangan & Tagihan
+        </button>
+        <button onclick="openModal('drama')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-100 border border-stone-700 font-semibold text-xs sm:text-sm flex items-center gap-1.5">
+          <span>🎭</span> Event / Drama
+          <span id="badgeDrama" class="hidden px-1.5 py-0.2 rounded-full text-[11px] font-bold bg-rose-500 text-white">!</span>
+        </button>
+
+        <div class="ml-auto flex items-center gap-1.5 shrink-0">
+          <button onclick="saveGame(true)" class="game-btn px-2.5 py-1.5 rounded-xl bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold text-xs flex items-center gap-1">
+            <span>💾</span> Simpan
+          </button>
+          <button onclick="openModal('resetConfirm')" class="game-btn px-2.5 py-1.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-800/60 font-semibold text-xs flex items-center gap-1">
+            <span>🔄</span> Reset
+          </button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- Left/Center Column: Interactive Canvas + Room & Area Cards (8 cols on lg) -->
+    <section class="lg:col-span-8 flex flex-col gap-4">
+
+      <!-- Canvas Denah Kos -->
+      <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 class="text-base sm:text-lg font-extrabold text-stone-900 flex items-center gap-2">
+              <span>🗺️</span> Denah Interaktif Kosan
+            </h1>
+            <p class="text-xs text-stone-500">Klik kamar, warung, pos satpam, atau ruang bersama langsung di denah atau kartu di bawah.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="tabFloor1" onclick="setActiveFloor(1)" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-900 text-white transition">
+              Lantai 1
+            </button>
+            <button id="tabFloor2" onclick="handleFloor2Tab()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition">
+              🔒 Lantai 2
+            </button>
+          </div>
+        </div>
+
+        <div class="relative bg-[#ebe5d8] p-2 sm:p-3">
+          <canvas id="kosCanvas" class="rounded-xl border border-stone-300/80 shadow-inner cursor-pointer"></canvas>
+          <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-600 px-1">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> Terisi</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Kosong (Siap Huni)</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Ada Setoran / Drama</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-stone-400 inline-block"></span> Gudang / Terkunci</span>
+            </div>
+            <span class="font-medium text-stone-500" id="canvasHint">Tip: Klik area berwarna untuk aksi cepat</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Room Cards Grid -->
+      <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-stone-900" id="roomGridTitle">Daftar Kamar — Lantai 1</h2>
+            <p class="text-xs text-stone-500">Kelola penghuni, tagih/kumpulkan setoran, dan tingkatkan perabotan kamar.</p>
+          </div>
+          <button onclick="collectAllRent()" class="game-btn px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <span>💰</span> Tarik Semua Setoran (<span id="totalPendingRentLabel">Rp 0</span>)
+          </button>
+        </div>
+        <div id="roomCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Area Depan & Ruang Bersama Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Area Depan: Warung & Pos Satpam -->
+        <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4 flex flex-col justify-between">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-stone-900 mb-2.5 flex items-center gap-1.5">
+              <span>🏪</span> Area Depan Kos
+            </h2>
+            <div id="frontAreaCards" class="space-y-2.5"></div>
+          </div>
+        </div>
+
+        <!-- Ruang Bersama -->
+        <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4 flex flex-col justify-between">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-stone-900 mb-2.5 flex items-center gap-1.5">
+              <span>🏡</span> Ruang Bersama
+            </h2>
+            <div id="commonAreaCards" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Right Column: Live Activity Feed, Quick Summary & Pending Alerts (4 cols on lg) -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+
+      <!-- Quick Status & Auto Filter Card -->
+      <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-extrabold text-stone-900 flex items-center gap-1.5">
+            <span>📊</span> Ringkasan Operasional
+          </h2>
+          <span class="text-[11px] px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 font-semibold" id="autoSaveStatus">Auto-Save Aktif</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5 text-xs mb-3">
+          <div class="bg-stone-50 border border-stone-200/70 rounded-xl p-2.5">
+            <div class="text-stone-500">Setoran Menunggu</div>
+            <div id="summaryPendingRent" class="font-extrabold text-emerald-700 text-sm mt-0.5">Rp 0</div>
+          </div>
+          <div class="bg-stone-50 border border-stone-200/70 rounded-xl p-2.5">
+            <div class="text-stone-500">Estimasi Tagihan/Bln</div>
+            <div id="summaryMonthlyBills" class="font-extrabold text-rose-700 text-sm mt-0.5">Rp 0</div>
+          </div>
+          <div class="bg-stone-50 border border-stone-200/70 rounded-xl p-2.5">
+            <div class="text-stone-500">Omzet Warung/Hari</div>
+            <div id="summaryWarungIncome" class="font-extrabold text-amber-700 text-sm mt-0.5">Belum Buka</div>
+          </div>
+          <div class="bg-stone-50 border border-stone-200/70 rounded-xl p-2.5">
+            <div class="text-stone-500">Rata-rata Mood</div>
+            <div id="summaryAvgMood" class="font-extrabold text-stone-800 text-sm mt-0.5">-</div>
+          </div>
+        </div>
+
+        <!-- Minimum Budget Auto-Filter -->
+        <div class="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <label for="autoFilterToggle" class="text-xs font-bold text-stone-800 cursor-pointer">
+              Filter Otomatis Anggaran Min.
+            </label>
+            <input id="autoFilterToggle" type="checkbox" onchange="toggleAutoFilter(this.checked)" class="w-4 h-4 accent-amber-600 rounded cursor-pointer" />
+          </div>
+          <p class="text-[11px] text-stone-600 mt-1">Sembunyikan pelamar yang anggarannya di bawah tarif rata-rata kamar kosong.</p>
+        </div>
+      </div>
+
+      <!-- Active Drama / Events Alert Box -->
+      <div id="activeDramaCard" class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-extrabold text-stone-900 flex items-center gap-1.5">
+            <span>🎭</span> Drama & Kejadian Kos
+          </h2>
+          <button onclick="openModal('drama')" class="text-xs font-bold text-amber-700 hover:underline">Lihat Semua</button>
+        </div>
+        <div id="dramaFeedBox" class="space-y-2 text-xs"></div>
+      </div>
+
+      <!-- Log Aktivitas -->
+      <div class="bg-white rounded-2xl border border-stone-200/90 shadow-sm p-4 flex-1">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-extrabold text-stone-900 flex items-center gap-1.5">
+            <span>📜</span> Buku Catatan Juragan
+          </h2>
+          <span class="text-[11px] text-stone-400">Terbaru</span>
+        </div>
+        <div id="activityLog" class="space-y-2 max-h-80 overflow-y-auto pr-1 text-xs"></div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- Modal Backdrop & Container -->
+  <div id="modalOverlay" class="fixed inset-0 z-40 bg-stone-950/60 backdrop-blur-[2px] hidden items-center justify-center p-3 sm:p-5" onclick="handleOverlayClick(event)">
+    <div id="modalDialog" class="bg-white rounded-2xl border border-stone-200 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden animate-pop" onclick="event.stopPropagation()">
+      <div class="px-4 sm:px-5 py-3.5 border-b border-stone-100 flex items-center justify-between bg-stone-50">
+        <h3 id="modalTitle" class="text-base sm:text-lg font-extrabold text-stone-900">Modal</h3>
+        <button onclick="closeModal()" aria-label="Tutup modal" class="w-8 h-8 rounded-xl bg-stone-200/70 hover:bg-stone-300 text-stone-700 font-bold flex items-center justify-center transition">
+          ✕
+        </button>
+      </div>
+      <div id="modalBody" class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4 text-sm"></div>
+      <div id="modalFooter" class="px-4 sm:px-5 py-3 border-t border-stone-100 bg-stone-50 flex justify-end gap-2">
+        <button onclick="closeModal()" class="game-btn px-4 py-2 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-xs sm:text-sm">
+          Tutup
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * JURAGAN KOS SIMULATOR - CORE GAME ENGINE & STATE
+     * Inspired by Papi Kos Simulator. Single-file self-contained app.
+     *************************************************************************/
+
+    const STORAGE_KEY = 'juragan_kos_simulator_save_v1';
+
+    // Format Rupiah helper
+    function formatRp(amount) {
+      const num = Math.round(Number(amount) || 0);
+      const sign = num < 0 ? '-' : '';
+      return sign + 'Rp ' + Math.abs(num).toLocaleString('id-ID');
+    }
+
+    // Format in-game date (starts 1 Januari)
+    function formatGameDate(day) {
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+        'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'
+      ];
+      const zeroIdx = Math.max(0, day - 1);
+      const monthIdx = Math.floor(zeroIdx / 30) % 12;
+      const dayOfMonth = (zeroIdx % 30) + 1;
+      return `${dayOfMonth} ${months[monthIdx]}`;
+    }
+
+    // Personality & Profession definitions
+    const PROFESSIONS = ['Mahasiswa', 'Karyawan', 'Freelancer', 'Konten Kreator'];
+    const PERSONALITIES = {
+      Kalem: {
+        badge: 'bg-sky-100 text-sky-800 border-sky-200',
+        desc: 'Tenang, jarang bikin ulah, bayar teratur.',
+        moodDecay: 1.4,
+        dramaChance: 0.08,
+        rentMult: 1.0
+      },
+      Ramah: {
+        badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        desc: 'Ceria, sering jajan di warung, menaikkan suasana kos.',
+        moodDecay: 1.6,
+        dramaChance: 0.11,
+        rentMult: 1.02
+      },
+      Ribet: {
+        badge: 'bg-amber-100 text-amber-800 border-amber-200',
+        desc: 'Banyak mau & rawan komplain, tapi sanggup bayar lebih.',
+        moodDecay: 2.6,
+        dramaChance: 0.24,
+        rentMult: 1.12
+      },
+      Nocturnal: {
+        badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+        desc: 'Aktif malam hari, butuh Wi-Fi/nyaman, rawan gaduh malam.',
+        moodDecay: 2.1,
+        dramaChance: 0.20,
+        rentMult: 1.06
+      }
+    };
+
+    const SAMPLE_NAMES = [
+      'Raka Pratama', 'Nadia Kusuma', 'Bima Saputra', 'Salsa Maharani',
+      'Dimas Wijaya', 'Ayu Lestari', 'Fajar Nugroho', 'Tari Permata',
+      'Bagas Ramadhan', 'Citra Kirana', 'Yoga Hermawan', 'Dinda Anggraini',
+      'Kevin Santoso', 'Putri Rahmawati', 'Aldi Setiawan', 'Intan Permatasari',
+      'Hendra Gunawan', 'Maya Puspita', 'Reza Fahlevi', 'Larasati Dewi'
+    ];
+
+    // Ad channels
+    const AD_CHANNELS = [
+      {
+        id: 'brosur',
+        name: 'Brosur Kampus & Sekitar',
+        cost: 250000,
+        applicantsCount: 2,
+        reputationGain: 1,
+        desc: 'Sebar brosur di depan kampus dan halte. Cocok untuk cari mahasiswa & pekerja hemat.'
+      },
+      {
+        id: 'spanduk',
+        name: 'Spanduk Gang & Jl. Utama',
+        cost: 500000,
+        applicantsCount: 3,
+        reputationGain: 2,
+        desc: 'Pasang spanduk mencolok di mulut gang. Menarik beragam pencari kos.'
+      },
+      {
+        id: 'aplikasi',
+        name: 'Listing Aplikasi Kos',
+        cost: 950000,
+        applicantsCount: 4,
+        reputationGain: 4,
+        desc: 'Promosi unggulan di platform pencari kos. Pelamar cenderung punya anggaran lebih tinggi.'
+      },
+      {
+        id: 'medsos',
+        name: 'Konten Video Medsos',
+        cost: 1600000,
+        applicantsCount: 5,
+        reputationGain: 6,
+        desc: 'Tur kamar estetik di media sosial. Jangkauan luas, termasuk freelancer & konten kreator.'
+      }
+    ];
+
+    // Room furniture upgrade tiers
+    const FURNITURE_TIERS = [
+      { level: 1, name: 'Standar Kos (Kasur Busa + Kipas)', addRent: 15000, moodBonus: 0, upgradeCost: 900000 },
+      { level: 2, name: 'Nyaman (Springbed + Lemari Kayu + Meja)', addRent: 35000, moodBonus: 8, upgradeCost: 1800000 },
+      { level: 3, name: 'Eksklusif (AC Hemat + Meja Kerja + Wi-Fi)', addRent: 65000, moodBonus: 16, upgradeCost: 3200000 },
+      { level: 4, name: 'Sultan Room (AC Inverter + Smart TV + Bed Premium)', addRent: 105000, moodBonus: 24, upgradeCost: 0 }
+    ];
+
+    // Common area slots
+    const COMMON_FACILITY_DEFS = {
+      dapur: {
+        id: 'dapur',
+        name: 'Dapur Bersama',
+        icon: '🍳',
+        desc: 'Kompor gas, kulkas bersama, & wastafel. Mengurangi komplain makan & menaikkan mood.',
+        levels: [
+          { cost: 0, billAdd: 40000, moodEffect: 0, label: 'Belum Ada' },
+          { cost: 1200000, billAdd: 95000, moodEffect: 6, label: 'Dapur Dasar' },
+          { cost: 2400000, billAdd: 165000, moodEffect: 12, label: 'Dapur Lengkap + Kulkas 2 Pintu' }
+        ]
+      },
+      wifiCuci: {
+        id: 'wifiCuci',
+        name: 'Wi-Fi & Mesin Cuci',
+        icon: '📶',
+        desc: 'Internet kencang + mesin cuci bersama. Penting untuk pekerja, mahasiswa, & nocturnal.',
+        levels: [
+          { cost: 0, billAdd: 30000, moodEffect: 0, label: 'Belum Ada' },
+          { cost: 1400000, billAdd: 130000, moodEffect: 7, label: 'Wi-Fi 100 Mbps + Mesin Cuci' },
+          { cost: 2800000, billAdd: 210000, moodEffect: 14, label: 'Wi-Fi Fiber Pro + 2 Mesin Cuci' }
+        ]
+      },
+      mushola: {
+        id: 'mushola',
+        name: 'Mushola & Ruang Santai',
+        icon: '🕌',
+        desc: 'Area ibadah bersih & tempat duduk santai sore hari. Menambah reputasi & ketenangan.',
+        levels: [
+          { cost: 0, billAdd: 20000, moodEffect: 0, label: 'Belum Ada' },
+          { cost: 950000, billAdd: 55000, moodEffect: 5, label: 'Mushola Bersih' },
+          { cost: 1900000, billAdd: 95000, moodEffect: 10, label: 'Mushola + Taman Santai' }
+        ]
+      }
+    };
+
+    // Initial default game state
+    function createInitialState() {
+      return {
+        kas: 3500000,
+        day: 1,
+        cycleDay: 1, // 1..30; triggers monthly bills at 30
+        speed: 1, // 0 = pause, 1 = 1x, 2 = 2x
+        dayProgress: 0, // 0..1 per day
+        level: 1,
+        xp: 0,
+        reputation: 55,
+        activeFloor: 1,
+        floor2Unlocked: false,
+        floor2UnlockCost: 6500000,
+        autoFilterMinBudget: false,
+        rooms: [
+          // Lantai 1: 101-103 siap huni, 104-106 gudang/perlu renovasi
+          { id: '101', floor: 1, name: 'Kamar 101', status: 'vacant', baseRent: 95000, furnitureLevel: 1, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 0 },
+          { id: '102', floor: 1, name: 'Kamar 102', status: 'vacant', baseRent: 95000, furnitureLevel: 1, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 0 },
+          { id: '103', floor: 1, name: 'Kamar 103', status: 'vacant', baseRent: 95000, furnitureLevel: 1, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 0 },
+          { id: '104', floor: 1, name: 'Kamar 104 (Ex-Gudang)', status: 'locked', baseRent: 105000, furnitureLevel: 1, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 2200000 },
+          { id: '105', floor: 1, name: 'Kamar 105 (Ex-Gudang)', status: 'locked', baseRent: 105000, furnitureLevel: 1, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 2500000 },
+          { id: '106', floor: 1, name: 'Kamar 106 (Ex-Gudang)', status: 'locked', baseRent: 110000, furnitureLevel: 1, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 2800000 },
+          // Lantai 2: 201-204 (muncul ketika Lantai 2 dibuka)
+          { id: '201', floor: 2, name: 'Kamar 201', status: 'vacant', baseRent: 130000, furnitureLevel: 2, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 0 },
+          { id: '202', floor: 2, name: 'Kamar 202', status: 'vacant', baseRent: 130000, furnitureLevel: 2, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 0 },
+          { id: '203', floor: 2, name: 'Kamar 203', status: 'locked', baseRent: 140000, furnitureLevel: 2, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 2600000 },
+          { id: '204', floor: 2, name: 'Kamar 204', status: 'locked', baseRent: 145000, furnitureLevel: 2, tenant: null, pendingRent: 0, daysUnpaid: 0, unlockCost: 3000000 }
+        ],
+        warung: {
+          open: false,
+          openCost: 1500000,
+          level: 1,
+          upgradeCost: 1600000,
+          dailyBaseIncome: 110000,
+          pendingCash: 0
+        },
+        satpam: {
+          hired: false,
+          monthlyCost: 650000,
+          hireCost: 400000,
+          moodBoost: 5,
+          reputationBoost: 3
+        },
+        facilities: {
+          dapur: 0,
+          wifiCuci: 0,
+          mushola: 0
+        },
+        applicants: [],
+        activeDramas: [],
+        logs: [
+          { day: 1, text: 'Selamat datang, Juragan! Modal awal Rp 3.500.000 siap dipakai. Pasang iklan & terima penghuni pertama.', type: 'info' }
+        ],
+        stats: {
+          totalRentCollected: 0,
+          totalBillsPaid: 0,
+          totalWarungEarned: 0
+        }
+      };
+    }
+
+    let state = createInitialState();
+
+    // Load from LocalStorage
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          seedInitialApplicants();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        const base = createInitialState();
+        state = {
+          ...base,
+          ...parsed,
+          warung: { ...base.warung, ...(parsed.warung || {}) },
+          satpam: { ...base.satpam, ...(parsed.satpam || {}) },
+          facilities: { ...base.facilities, ...(parsed.facilities || {}) },
+          stats: { ...base.stats, ...(parsed.stats || {}) }
+        };
+        if (!Array.isArray(state.rooms) || state.rooms.length < 6) {
+          state.rooms = base.rooms;
+        }
+        if (!Array.isArray(state.applicants) || state.applicants.length === 0) {
+          seedInitialApplicants();
+        }
+      } catch (err) {
+        console.error('Gagal memuat save data:', err);
+        state = createInitialState();
+        seedInitialApplicants();
+      }
+    }
+
+    function saveGame(showToast = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const el = document.getElementById('autoSaveStatus');
+        if (el) {
+          el.textContent = `Tersimpan Hari ke-${state.day}`;
+        }
+        if (showToast) {
+          showToastMsg('Progres kos berhasil disimpan ke browser!', 'success');
+        }
+      } catch (err) {
+        console.error('Gagal menyimpan game:', err);
+        if (showToast) {
+          showToastMsg('Gagal menyimpan progres (storage penuh/diblokir).', 'error');
+        }
+      }
+    }
+
+    function resetGame() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = createInitialState();
+      seedInitialApplicants();
+      saveGame(false);
+      closeModal();
+      renderAll();
+      showToastMsg('Permainan direset ke Hari ke-1. Selamat memulai lagi!', 'info');
+    }
+
+    // Toast notification helper
+    function showToastMsg(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const colors = {
+        success: 'bg-emerald-900 text-emerald-50 border-emerald-600',
+        error: 'bg-rose-900 text-rose-50 border-rose-600',
+        warning: 'bg-amber-950 text-amber-50 border-amber-600',
+        info: 'bg-stone-900 text-stone-50 border-stone-700'
+      };
+      const icon = {
+        success: '✅',
+        error: '⚠️',
+        warning: '⚡',
+        info: '💬'
+      }[type] || '💬';
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto border rounded-xl px-3.5 py-2.5 shadow-xl text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-pop ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span class="text-base leading-none mt-0.5">${icon}</span><div class="flex-1 leading-snug">${message}</div>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        toast.style.transition = 'all 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+      }, 3600);
+    }
+
+    function addLog(text, type = 'info') {
+      state.logs.unshift({
+        day: state.day,
+        text,
+        type
+      });
+      if (state.logs.length > 60) {
+        state.logs.length = 60;
+      }
+    }
+
+    // XP & Leveling
+    function getXpNeeded(level) {
+      return 100 + (level - 1) * 50;
+    }
+
+    function gainXp(amount) {
+      state.xp += amount;
+      while (state.xp >= getXpNeeded(state.level)) {
+        state.xp -= getXpNeeded(state.level);
+        state.level += 1;
+        state.reputation = Math.min(100, state.reputation + 3);
+        const bonus = state.level * 250000;
+        state.kas += bonus;
+        addLog(`🎉 Naik ke Level ${state.level}! Bonus apresiasi Juragan ${formatRp(bonus)} & +3 Reputasi.`, 'success');
+        showToastMsg(`Level Up! Sekarang Juragan Level ${state.level} (+${formatRp(bonus)})`, 'success');
+      }
+    }
+
+    // Calculate daily rent for a room
+    function getRoomDailyRate(room) {
+      const tier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel) || FURNITURE_TIERS[0];
+      const base = room.baseRent + tier.addRent;
+      const mult = room.tenant ? (PERSONALITIES[room.tenant.personality]?.rentMult || 1) : 1;
+      return Math.round((base * mult) / 500) * 500;
+    }
+
+    // Calculate estimated monthly bills (per 30 days)
+    function getEstimatedMonthlyBills() {
+      const occupiedCount = state.rooms.filter(r => r.status === 'occupied').length;
+      const unlockedRooms = state.rooms.filter(r => r.status !== 'locked').length;
+      const baseElectricity = 220000 + unlockedRooms * 55000 + occupiedCount * 28000;
+      const baseWater = 110000 + occupiedCount * 22000;
+      const baseSanitation = 120000 + (state.satpam.hired ? state.satpam.monthlyCost : 0);
+
+      let facBills = 0;
+      Object.keys(COMMON_FACILITY_DEFS).forEach(key => {
+        const lvl = state.facilities[key] || 0;
+        facBills += COMMON_FACILITY_DEFS[key].levels[lvl]?.billAdd || 0;
+      });
+
+      return {
+        electricity: baseElectricity,
+        water: baseWater,
+        sanitation: baseSanitation,
+        facilities: facBills,
+        total: baseElectricity + baseWater + baseSanitation + facBills
+      };
+    }
+
+    // Applicant generator
+    function generateApplicant(qualityBoost = 0) {
+      const usedNames = new Set(state.applicants.map(a => a.name));
+      const availableNames = SAMPLE_NAMES.filter(n => !usedNames.has(n));
+      const name = availableNames.length > 0
+        ? availableNames[Math.floor(Math.random() * availableNames.length)]
+        : `${SAMPLE_NAMES[Math.floor(Math.random() * SAMPLE_NAMES.length)]} ${Math.floor(Math.random() * 90 + 10)}`;
+
+      const profession = PROFESSIONS[Math.floor(Math.random() * PROFESSIONS.length)];
+      const persKeys = Object.keys(PERSONALITIES);
+      const personality = persKeys[Math.floor(Math.random() * persKeys.length)];
+
+      // Budget roughly matches daily room rate (around 90k - 210k/day)
+      let baseBudget = 95000 + Math.floor(Math.random() * 75000) + qualityBoost * 8000 + (state.level - 1) * 5000;
+      if (profession === 'Karyawan' || profession === 'Konten Kreator') baseBudget += 18000;
+      if (personality === 'Ribet') baseBudget += 15000;
+      const budget = Math.round(baseBudget / 5000) * 5000;
+
+      const mood = 65 + Math.floor(Math.random() * 25);
+      const risk = personality === 'Ribet' ? 'Tinggi' : (personality === 'Nocturnal' ? 'Sedang' : 'Rendah');
+
+      return {
+        id: 'app_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name,
+        profession,
+        personality,
+        budget,
+        mood,
+        risk
+      };
+    }
+
+    function seedInitialApplicants() {
+      state.applicants = [
+        generateApplicant(0),
+        generateApplicant(1),
+        generateApplicant(0)
+      ];
+    }
+
+    // Speed control
+    function setSpeed(spd) {
+      state.speed = spd;
+      renderSpeedButtons();
+    }
+
+    function renderSpeedButtons() {
+      const pauseBtn = document.getElementById('btnPause');
+      const b1 = document.getElementById('btn1x');
+      const b2 = document.getElementById('btn2x');
+      if (!pauseBtn || !b1 || !b2) return;
+
+      const activeCls = 'px-2 py-1 rounded-md text-xs font-bold transition bg-amber-500 text-stone-950';
+      const idleCls = 'px-2 py-1 rounded-md text-xs font-bold transition text-stone-300 hover:text-white';
+
+      pauseBtn.className = state.speed === 0 ? activeCls : idleCls;
+      b1.className = state.speed === 1 ? activeCls : idleCls;
+      b2.className = state.speed === 2 ? activeCls : idleCls;
+    }
+
+    // Advance 1 full in-game day
+    function advanceDay() {
+      state.day += 1;
+      state.cycleDay += 1;
+
+      // Common facility & satpam mood influence
+      let facilityMoodDelta = 0;
+      Object.keys(COMMON_FACILITY_DEFS).forEach(key => {
+        const lvl = state.facilities[key] || 0;
+        facilityMoodDelta += COMMON_FACILITY_DEFS[key].levels[lvl]?.moodEffect || 0;
+      });
+      if (state.satpam.hired) {
+        facilityMoodDelta += state.satpam.moodBoost;
+      }
+
+      // Process each occupied room
+      state.rooms.forEach(room => {
+        if (room.status === 'occupied' && room.tenant) {
+          const pers = PERSONALITIES[room.tenant.personality] || PERSONALITIES.Kalem;
+          const tier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel) || FURNITURE_TIERS[0];
+
+          // Mood update
+          const targetMood = Math.min(100, Math.max(15, 62 + tier.moodBonus + facilityMoodDelta - pers.moodDecay * 6));
+          const drift = (targetMood - room.tenant.mood) * 0.25 + (Math.random() * 6 - 3);
+          room.tenant.mood = Math.round(Math.min(100, Math.max(10, room.tenant.mood + drift)));
+
+          // Generate daily setoran
+          const dailyRate = getRoomDailyRate(room);
+          // Ribet or low-mood tenants sometimes delay payment (kasbon / nunggak)
+          if (room.tenant.mood < 28 && Math.random() < 0.35) {
+            room.daysUnpaid += 1;
+            addLog(`⚠️ ${room.tenant.name} (${room.name}) menunggak setoran karena mood rendah (${room.tenant.mood}%).`, 'warning');
+          } else {
+            room.pendingRent += dailyRate;
+            room.daysUnpaid = 0;
+          }
+
+          // Check if tenant leaves due to terrible mood or long unpaid streak
+          if (room.tenant.mood <= 15 || room.daysUnpaid >= 4) {
+            const departingName = room.tenant.name;
+            const reason = room.daysUnpaid >= 4 ? 'nunggak terlalu lama' : 'tidak betah (mood drop)';
+            room.tenant = null;
+            room.status = 'vacant';
+            room.daysUnpaid = 0;
+            state.reputation = Math.max(0, state.reputation - 4);
+            addLog(`📦 ${departingName} keluar dari ${room.name} karena ${reason}. Reputasi -4.`, 'error');
+            showToastMsg(`${departingName} pindah dari ${room.name} (${reason})!`, 'warning');
+          }
+        }
+      });
+
+      // Warung daily income accumulation
+      if (state.warung.open) {
+        const occupied = state.rooms.filter(r => r.status === 'occupied').length;
+        const levelMult = 1 + (state.warung.level - 1) * 0.35;
+        const tenantBoost = 1 + occupied * 0.08;
+        const repBoost = 0.8 + (state.reputation / 100) * 0.5;
+        const dailyWarung = Math.round((state.warung.dailyBaseIncome * levelMult * tenantBoost * repBoost) / 1000) * 1000;
+        state.warung.pendingCash += dailyWarung;
+      }
+
+      // Chance for a new walk-in applicant
+      if (state.applicants.length < 6 && Math.random() < 0.32 + (state.reputation / 250)) {
+        state.applicants.push(generateApplicant(Math.floor(state.reputation / 35)));
+      }
+
+      // Chance for a random kos drama/event
+      if (state.activeDramas.length < 3 && Math.random() < 0.24) {
+        triggerRandomDrama();
+      }
+
+      // Every 30 days: Monthly bills & cycle reset
+      if (state.cycleDay > 30) {
+        state.cycleDay = 1;
+        processMonthlyBills();
+      }
+
+      // Gentle passive XP for running the kos each day
+      const occCount = state.rooms.filter(r => r.status === 'occupied').length;
+      if (occCount > 0) {
+        gainXp(occCount * 4);
+      }
+
+      // Auto-save every 3 days
+      if (state.day % 3 === 0) {
+        saveGame(false);
+      }
+    }
+
+    function processMonthlyBills() {
+      const bills = getEstimatedMonthlyBills();
+      const variance = 0.92 + Math.random() * 0.18; // slight realistic variation
+      const totalDue = Math.round((bills.total * variance) / 1000) * 1000;
+
+      state.kas -= totalDue;
+      state.stats.totalBillsPaid += totalDue;
+
+      addLog(`🧾 Tagihan Bulanan (Siklus 30 Hari) dibayar: ${formatRp(totalDue)} (Listrik, Air, Fasilitas & Keamanan).`, 'warning');
+      showToastMsg(`Tagihan bulanan jatuh tempo: ${formatRp(totalDue)} terpotong dari Kas.`, 'warning');
+
+      if (state.kas < 0) {
+        state.reputation = Math.max(0, state.reputation - 6);
+        addLog(`🚨 Kas minus (${formatRp(state.kas)}) setelah bayar tagihan! Reputasi turun -6.`, 'error');
+      }
+    }
+
+    // Random Kos Drama / Events
+    function triggerRandomDrama() {
+      const occupiedRooms = state.rooms.filter(r => r.status === 'occupied' && r.tenant);
+      const templates = [
+        {
+          key: 'mati_lampu',
+          title: '⚡ Meteran Jeglek / Tagihan Listrik Melonjak',
+          desc: 'AC & peralatan elektronik nyala bersamaan bikin MCB turun dan tagihan listrik berpotensi bengkak.',
+          choices: [
+            {
+              label: 'Panggil Teknisi & Rapikan Jalur (-Rp 250.000)',
+              fn: () => {
+                if (state.kas < 250000) return 'Kas tidak cukup (butuh Rp 250.000).';
+                state.kas -= 250000;
+                state.reputation = Math.min(100, state.reputation + 2);
+                gainXp(20);
+                return 'Jalur listrik dirapikan! Penghuni aman & reputasi +2.';
+              }
+            },
+            {
+              label: 'Biarin Dulu, Ingatkan Penghuni',
+              fn: () => {
+                state.rooms.forEach(r => { if (r.tenant) r.tenant.mood = Math.max(10, r.tenant.mood - 6); });
+                return 'Penghuni sedikit kesal karena sering jeglek (-6 mood).';
+              }
+            }
+          ]
+        },
+        {
+          key: 'teman_nginep',
+          title: '🛌 Teman Penghuni Nginep Berhari-hari',
+          desc: occupiedRooms.length > 0
+            ? `${occupiedRooms[0].tenant.name} (${occupiedRooms[0].name}) kedatangan teman yang menginap hampir seminggu.`
+            : 'Ada tamu menginap lama di area kos tanpa lapor.',
+          choices: [
+            {
+              label: 'Tarik Biaya Tamu Tambahan (+Rp 120.000 Kas)',
+              fn: () => {
+                state.kas += 120000;
+                if (occupiedRooms[0]) {
+                  occupiedRooms[0].tenant.mood = Math.max(10, occupiedRooms[0].tenant.mood - 8);
+                }
+                return 'Biaya tamu tambahan Rp 120.000 masuk kas, tapi penghuni agak cemberut (-8 mood).';
+              }
+            },
+            {
+              label: 'Tegur Sopan & Beri Batas Waktu (+2 Reputasi)',
+              fn: () => {
+                state.reputation = Math.min(100, state.reputation + 2);
+                gainXp(15);
+                return 'Aturan kos ditegakkan dengan ramah. Reputasi kos naik +2!';
+              }
+            }
+          ]
+        },
+        {
+          key: 'komplain_berisik',
+          title: '🔊 Komplain Berisik Malam Hari',
+          desc: 'Penghuni mengeluhkan suara musik/panggilan malam hari yang mengganggu waktu istirahat.',
+          choices: [
+            {
+              label: 'Terapkan Jam Tenang & Bagikan Snack (-Rp 100.000)',
+              fn: () => {
+                if (state.kas < 100000) return 'Kas tidak cukup (butuh Rp 100.000).';
+                state.kas -= 100000;
+                state.rooms.forEach(r => { if (r.tenant) r.tenant.mood = Math.min(100, r.tenant.mood + 6); });
+                state.reputation = Math.min(100, state.reputation + 2);
+                return 'Suasana kembali kondusif! Mood penghuni +6 & reputasi +2.';
+              }
+            },
+            {
+              label: 'Abaikan Komplain',
+              fn: () => {
+                state.reputation = Math.max(0, state.reputation - 4);
+                state.rooms.forEach(r => { if (r.tenant) r.tenant.mood = Math.max(10, r.tenant.mood - 5); });
+                return 'Keluhan menumpuk. Reputasi -4 & mood penghuni -5.';
+              }
+            }
+          ]
+        },
+        {
+          key: 'iuran_warga',
+          title: '🏘️ Iuran RT / Kerja Bakti Gang',
+          desc: 'Pengurus lingkungan mengadakan kerja bakti selokan dan iuran kebersihan gang.',
+          choices: [
+            {
+              label: 'Bayar Iuran Penuh (-Rp 200.000, +4 Reputasi)',
+              fn: () => {
+                if (state.kas < 200000) return 'Kas tidak cukup (butuh Rp 200.000).';
+                state.kas -= 200000;
+                state.reputation = Math.min(100, state.reputation + 4);
+                gainXp(25);
+                return 'Juragan dipuji warga sekitar! Reputasi +4 & +25 XP.';
+              }
+            },
+            {
+              label: 'Ikut Kerja Bakti Saja (Gratis, +2 Reputasi)',
+              fn: () => {
+                state.reputation = Math.min(100, state.reputation + 2);
+                gainXp(15);
+                return 'Juragan turun tangan nyangkul bareng warga. Reputasi +2 & +15 XP!';
+              }
+            }
+          ]
+        }
+      ];
+
+      const tpl = templates[Math.floor(Math.random() * templates.length)];
+      if (state.activeDramas.some(d => d.key === tpl.key)) return;
+
+      const drama = {
+        id: 'drama_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        key: tpl.key,
+        title: tpl.title,
+        desc: tpl.desc,
+        day: state.day,
+        choiceLabels: tpl.choices.map(c => c.label)
+      };
+      // Store handler reference in map
+      dramaRegistry[drama.id] = tpl.choices.map(c => c.fn);
+      state.activeDramas.unshift(drama);
+      addLog(`🎭 Drama Baru: ${drama.title}`, 'warning');
+      showToastMsg(`Drama kos muncul: ${drama.title}`, 'warning');
+    }
+
+    const dramaRegistry = {};
+
+    function resolveDrama(dramaId, choiceIdx) {
+      const idx = state.activeDramas.findIndex(d => d.id === dramaId);
+      if (idx === -1) return;
+      const drama = state.activeDramas[idx];
+      const handlers = dramaRegistry[dramaId];
+      let outcomeText = 'Keputusan diambil.';
+
+      if (handlers && handlers[choiceIdx]) {
+        const res = handlers[choiceIdx]();
+        if (typeof res === 'string' && res.startsWith('Kas tidak cukup')) {
+          showToastMsg(res, 'error');
+          return;
+        }
+        outcomeText = res;
+      } else {
+        // Fallback if reloaded from localStorage
+        if (choiceIdx === 0) {
+          if (state.kas < 150000) {
+            showToastMsg('Kas tidak cukup (butuh Rp 150.000).', 'error');
+            return;
+          }
+          state.kas -= 150000;
+          state.reputation = Math.min(100, state.reputation + 2);
+          outcomeText = 'Masalah diselesaikan dengan baik (-Rp 150.000, +2 Reputasi).';
+        } else {
+          state.reputation = Math.max(0, state.reputation - 2);
+          outcomeText = 'Masalah dibiarkan sementara (-2 Reputasi).';
+        }
+      }
+
+      delete dramaRegistry[dramaId];
+      state.activeDramas.splice(idx, 1);
+      addLog(`✅ ${drama.title}: ${outcomeText}`, 'info');
+      showToastMsg(outcomeText, 'success');
+      renderAll();
+      if (currentModalType === 'drama') {
+        renderModalContent('drama');
+      }
+    }
+
+    // Rent collection
+    function collectRoomRent(roomId) {
+      const room = state.rooms.find(r => r.id === roomId);
+      if (!room || room.pendingRent <= 0) return;
+      const amount = room.pendingRent;
+      room.pendingRent = 0;
+      state.kas += amount;
+      state.stats.totalRentCollected += amount;
+      gainXp(12);
+      addLog(`💵 Menarik setoran ${room.name} sebesar ${formatRp(amount)}.`, 'success');
+      showToastMsg(`Setoran ${room.name} (${formatRp(amount)}) masuk ke Kas!`, 'success');
+      renderAll();
+      if (currentModalType === 'roomDetail') {
+        renderModalContent('roomDetail', room.id);
+      }
+    }
+
+    function collectAllRent() {
+      let total = 0;
+      let count = 0;
+      state.rooms.forEach(room => {
+        if (room.pendingRent > 0) {
+          total += room.pendingRent;
+          room.pendingRent = 0;
+          count += 1;
+        }
+      });
+      if (total <= 0) {
+        showToastMsg('Belum ada setoran yang siap ditarik saat ini.', 'info');
+        return;
+      }
+      state.kas += total;
+      state.stats.totalRentCollected += total;
+      gainXp(count * 10);
+      addLog(`💰 Menarik seluruh setoran (${count} kamar) senilai ${formatRp(total)}.`, 'success');
+      showToastMsg(`Berhasil menarik ${formatRp(total)} dari ${count} kamar!`, 'success');
+      renderAll();
+    }
+
+    // Unlock / renovate room
+    function unlockRoom(roomId) {
+      const room = state.rooms.find(r => r.id === roomId);
+      if (!room || room.status !== 'locked') return;
+      if (state.kas < room.unlockCost) {
+        showToastMsg(`Kas kurang! Butuh ${formatRp(room.unlockCost)} untuk merenovasi ${room.name}.`, 'error');
+        return;
+      }
+      state.kas -= room.unlockCost;
+      room.status = 'vacant';
+      room.name = `Kamar ${room.id}`;
+      state.reputation = Math.min(100, state.reputation + 2);
+      gainXp(35);
+      addLog(`🔨 ${room.name} selesai direnovasi dan siap disewakan!`, 'success');
+      showToastMsg(`${room.name} siap dihuni! (+35 XP)`, 'success');
+      renderAll();
+      if (currentModalType === 'roomDetail') {
+        renderModalContent('roomDetail', room.id);
+      }
+    }
+
+    // Upgrade room furniture
+    function upgradeRoomFurniture(roomId) {
+      const room = state.rooms.find(r => r.id === roomId);
+      if (!room || room.status === 'locked') return;
+      const tier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel);
+      if (!tier || tier.upgradeCost <= 0) {
+        showToastMsg('Perabotan kamar ini sudah level maksimal!', 'info');
+        return;
+      }
+      if (state.kas < tier.upgradeCost) {
+        showToastMsg(`Kas kurang! Butuh ${formatRp(tier.upgradeCost)} untuk upgrade perabotan.`, 'error');
+        return;
+      }
+      state.kas -= tier.upgradeCost;
+      room.furnitureLevel += 1;
+      if (room.tenant) {
+        room.tenant.mood = Math.min(100, room.tenant.mood + 12);
+      }
+      gainXp(30);
+      const nextTier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel);
+      addLog(`🛋️ Upgrade perabotan ${room.name} ke ${nextTier.name}.`, 'success');
+      showToastMsg(`Perabotan ${room.name} ditingkatkan!`, 'success');
+      renderAll();
+      if (currentModalType === 'roomDetail') {
+        renderModalContent('roomDetail', room.id);
+      }
+    }
+
+    // Evict / check-out tenant
+    function evictTenant(roomId) {
+      const room = state.rooms.find(r => r.id === roomId);
+      if (!room || room.status !== 'occupied' || !room.tenant) return;
+      if (room.pendingRent > 0) {
+        state.kas += room.pendingRent;
+        state.stats.totalRentCollected += room.pendingRent;
+        room.pendingRent = 0;
+      }
+      const name = room.tenant.name;
+      room.tenant = null;
+      room.status = 'vacant';
+      room.daysUnpaid = 0;
+      addLog(`🚪 ${name} check-out dari ${room.name}. Kamar kini kosong.`, 'info');
+      showToastMsg(`${name} telah keluar dari ${room.name}.`, 'info');
+      renderAll();
+      if (currentModalType === 'roomDetail') {
+        renderModalContent('roomDetail', room.id);
+      }
+    }
+
+    // Unlock Floor 2
+    function handleFloor2Tab() {
+      if (state.floor2Unlocked) {
+        setActiveFloor(2);
+      } else {
+        openModal('unlockFloor2');
+      }
+    }
+
+    function setActiveFloor(floorNum) {
+      if (floorNum === 2 && !state.floor2Unlocked) {
+        openModal('unlockFloor2');
+        return;
+      }
+      state.activeFloor = floorNum;
+      renderAll();
+    }
+
+    function unlockFloor2() {
+      if (state.floor2Unlocked) return;
+      if (state.kas < state.floor2UnlockCost) {
+        showToastMsg(`Kas belum cukup! Butuh ${formatRp(state.floor2UnlockCost)} untuk buka Lantai 2.`, 'error');
+        return;
+      }
+      state.kas -= state.floor2UnlockCost;
+      state.floor2Unlocked = true;
+      state.activeFloor = 2;
+      state.reputation = Math.min(100, state.reputation + 6);
+      gainXp(80);
+      addLog(`🏗️ Lantai 2 berhasil dibangun! Kamar 201–204 kini tersedia.`, 'success');
+      showToastMsg('Selamat! Lantai 2 resmi dibuka (+80 XP)', 'success');
+      closeModal();
+      renderAll();
+    }
+
+    // Ads & Applicant screening
+    function runAdCampaign(channelId) {
+      const ch = AD_CHANNELS.find(c => c.id === channelId);
+      if (!ch) return;
+      if (state.kas < ch.cost) {
+        showToastMsg(`Kas tidak cukup untuk iklan ${ch.name} (${formatRp(ch.cost)}).`, 'error');
+        return;
+      }
+      state.kas -= ch.cost;
+      state.reputation = Math.min(100, state.reputation + ch.reputationGain);
+      gainXp(18);
+
+      const boost = channelId === 'aplikasi' ? 2 : (channelId === 'medsos' ? 3 : 1);
+      let added = 0;
+      for (let i = 0; i < ch.applicantsCount; i++) {
+        if (state.applicants.length < 10) {
+          state.applicants.push(generateApplicant(boost));
+          added += 1;
+        }
+      }
+
+      addLog(`📣 Pasang iklan "${ch.name}" (${formatRp(ch.cost)}): +${added} calon penghuni & +${ch.reputationGain} reputasi.`, 'success');
+      showToastMsg(`Iklan tayang! ${added} calon penghuni baru berdatangan.`, 'success');
+      renderAll();
+      if (currentModalType === 'ads') {
+        renderModalContent('ads');
+      }
+    }
+
+    function acceptApplicant(applicantId, roomId) {
+      const appIdx = state.applicants.findIndex(a => a.id === applicantId);
+      if (appIdx === -1) return;
+      const app = state.applicants[appIdx];
+
+      const room = state.rooms.find(r => r.id === roomId && r.status === 'vacant');
+      if (!room) {
+        showToastMsg('Kamar tidak tersedia atau sudah terisi.', 'error');
+        return;
+      }
+
+      const rate = getRoomDailyRate(room);
+      if (app.budget < rate) {
+        showToastMsg(`Anggaran ${app.name} (${formatRp(app.budget)}/hr) di bawah tarif ${room.name} (${formatRp(rate)}/hr).`, 'warning');
+        return;
+      }
+
+      // Deposit / first day advance
+      const deposit = rate;
+      state.kas += deposit;
+      state.stats.totalRentCollected += deposit;
+
+      room.status = 'occupied';
+      room.pendingRent = 0;
+      room.daysUnpaid = 0;
+      room.tenant = {
+        name: app.name,
+        profession: app.profession,
+        personality: app.personality,
+        budget: app.budget,
+        mood: app.mood,
+        moveInDay: state.day
+      };
+
+      state.applicants.splice(appIdx, 1);
+      state.reputation = Math.min(100, state.reputation + 2);
+      gainXp(25);
+      addLog(`🤝 ${app.name} (${app.profession}) resmi menempati ${room.name}. Uang masuk awal ${formatRp(deposit)}.`, 'success');
+      showToastMsg(`${app.name} masuk ke ${room.name}! (+${formatRp(deposit)})`, 'success');
+      renderAll();
+      if (currentModalType === 'applicants') {
+        renderModalContent('applicants');
+      } else if (currentModalType === 'roomDetail') {
+        renderModalContent('roomDetail', room.id);
+      }
+    }
+
+    function rejectApplicant(applicantId) {
+      const idx = state.applicants.findIndex(a => a.id === applicantId);
+      if (idx === -1) return;
+      const app = state.applicants[idx];
+      state.applicants.splice(idx, 1);
+      addLog(`🙅 Menolak lamaran ${app.name}.`, 'info');
+      showToastMsg(`Lamaran ${app.name} ditolak.`, 'info');
+      renderAll();
+      if (currentModalType === 'applicants') {
+        renderModalContent('applicants');
+      }
+    }
+
+    function toggleAutoFilter(enabled) {
+      state.autoFilterMinBudget = Boolean(enabled);
+      renderAll();
+      if (currentModalType === 'applicants') {
+        renderModalContent('applicants');
+      }
+    }
+
+    // Warung actions
+    function openWarung() {
+      if (state.warung.open) return;
+      if (state.kas < state.warung.openCost) {
+        showToastMsg(`Modal kurang! Butuh ${formatRp(state.warung.openCost)} untuk buka Warung.`, 'error');
+        return;
+      }
+      state.kas -= state.warung.openCost;
+      state.warung.open = true;
+      state.warung.level = 1;
+      state.reputation = Math.min(100, state.reputation + 3);
+      gainXp(35);
+      addLog(`🍜 Warung depan kos resmi dibuka! Jualan kopi, mie instan, & snack jalan terus.`, 'success');
+      showToastMsg('Warung depan kos resmi dibuka! (+35 XP)', 'success');
+      renderAll();
+      if (currentModalType === 'warung') renderModalContent('warung');
+    }
+
+    function upgradeWarung() {
+      if (!state.warung.open) return;
+      if (state.kas < state.warung.upgradeCost) {
+        showToastMsg(`Kas kurang! Butuh ${formatRp(state.warung.upgradeCost)} untuk upgrade Warung.`, 'error');
+        return;
+      }
+      state.kas -= state.warung.upgradeCost;
+      state.warung.level += 1;
+      state.warung.upgradeCost = Math.round(state.warung.upgradeCost * 1.65);
+      gainXp(30);
+      addLog(`🛒 Warung naik ke Level ${state.warung.level}! Pendapatan harian meningkat.`, 'success');
+      showToastMsg(`Warung naik ke Level ${state.warung.level}!`, 'success');
+      renderAll();
+      if (currentModalType === 'warung') renderModalContent('warung');
+    }
+
+    function collectWarungCash() {
+      if (state.warung.pendingCash <= 0) {
+        showToastMsg('Belum ada pendapatan warung yang terkumpul.', 'info');
+        return;
+      }
+      const amt = state.warung.pendingCash;
+      state.warung.pendingCash = 0;
+      state.kas += amt;
+      state.stats.totalWarungEarned += amt;
+      gainXp(12);
+      addLog(`🥤 Menarik hasil jualan Warung sebesar ${formatRp(amt)}.`, 'success');
+      showToastMsg(`Hasil Warung ${formatRp(amt)} masuk ke Kas!`, 'success');
+      renderAll();
+      if (currentModalType === 'warung') renderModalContent('warung');
+    }
+
+    // Satpam / Kebersihan action
+    function hireSatpam() {
+      if (state.satpam.hired) return;
+      if (state.kas < state.satpam.hireCost) {
+        showToastMsg(`Kas kurang! Butuh ${formatRp(state.satpam.hireCost)} biaya awal Pos Satpam.`, 'error');
+        return;
+      }
+      state.kas -= state.satpam.hireCost;
+      state.satpam.hired = true;
+      state.reputation = Math.min(100, state.reputation + state.satpam.reputationBoost);
+      gainXp(25);
+      addLog(`🛡️ Pos Satpam & Kebersihan aktif! Keamanan & reputasi (+${state.satpam.reputationBoost}) meningkat.`, 'success');
+      showToastMsg('Pos Satpam & Kebersihan aktif!', 'success');
+      renderAll();
+      if (currentModalType === 'facilities') renderModalContent('facilities');
+    }
+
+    // Common facility upgrade
+    function upgradeFacility(facKey) {
+      const def = COMMON_FACILITY_DEFS[facKey];
+      if (!def) return;
+      const curLvl = state.facilities[facKey] || 0;
+      const nextLvl = curLvl + 1;
+      const nextSpec = def.levels[nextLvl];
+      if (!nextSpec) {
+        showToastMsg(`${def.name} sudah level maksimal!`, 'info');
+        return;
+      }
+      if (state.kas < nextSpec.cost) {
+        showToastMsg(`Kas kurang! Butuh ${formatRp(nextSpec.cost)} untuk ${nextSpec.label}.`, 'error');
+        return;
+      }
+      state.kas -= nextSpec.cost;
+      state.facilities[facKey] = nextLvl;
+      state.reputation = Math.min(100, state.reputation + 2);
+      gainXp(28);
+      addLog(`🏡 ${def.name} ditingkatkan menjadi "${nextSpec.label}".`, 'success');
+      showToastMsg(`${def.name}: ${nextSpec.label} aktif!`, 'success');
+      renderAll();
+      if (currentModalType === 'facilities') renderModalContent('facilities');
+    }
+
+    /*************************************************************************
+     * HTML5 CANVAS INTERACTIVE MAP RENDERER
+     *************************************************************************/
+    let canvasHitboxes = [];
+
+    function resizeAndDrawCanvas() {
+      const canvas = document.getElementById('kosCanvas');
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      const width = Math.max(300, parent.clientWidth - (window.innerWidth < 640 ? 16 : 24));
+      const height = window.innerWidth < 640 ? 330 : 370;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.height = `${height}px`;
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      drawKosMap(ctx, width, height);
+      ctx.restore();
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    function drawKosMap(ctx, w, h) {
+      canvasHitboxes = [];
+
+      // Background yard & paving
+      ctx.fillStyle = '#e7e0d1';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle grass/yard border
+      ctx.fillStyle = '#d7e3cc';
+      roundRectPath(ctx, 10, 10, w - 20, h - 20, 14);
+      ctx.fill();
+
+      // Floor label badge
+      ctx.fillStyle = '#1c1917';
+      roundRectPath(ctx, 18, 16, 175, 26, 8);
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '700 12px Inter, sans-serif';
+      ctx.fillText(
+        state.activeFloor === 1 ? 'DENAH LANTAI 1 (UTAMA)' : 'DENAH LANTAI 2 (ATAS)',
+        28,
+        33
+      );
+
+      // Floor rooms
+      const floorRooms = state.rooms.filter(r => r.floor === state.activeFloor);
+      const topRow = floorRooms.slice(0, Math.ceil(floorRooms.length / 2));
+      const botRow = floorRooms.slice(Math.ceil(floorRooms.length / 2));
+
+      const padX = 18;
+      const gapX = 10;
+      const roomAreaTop = 52;
+      const roomH = Math.floor((h - 148) / 2);
+      const corridorH = 22;
+      const botRowTop = roomAreaTop + roomH + corridorH;
+
+      // Hallway / corridor
+      ctx.fillStyle = '#d6cfc2';
+      ctx.fillRect(padX, roomAreaTop + roomH, w - padX * 2, corridorH);
+      ctx.fillStyle = '#78716c';
+      ctx.font = '600 10px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LORONG KOS', w / 2, roomAreaTop + roomH + 14);
+      ctx.textAlign = 'left';
+
+      function drawRoomBox(room, x, y, rw, rh) {
+        let bg = '#fef3c7'; // vacant warm amber
+        let border = '#d97706';
+        let statusText = 'KOSONG';
+        let statusColor = '#92400e';
+
+        if (room.status === 'locked') {
+          bg = '#e7e5e4';
+          border = '#a8a29e';
+          statusText = 'TERKUNCI';
+          statusColor = '#57534e';
+        } else if (room.status === 'occupied') {
+          if (room.pendingRent > 0 || room.daysUnpaid > 0) {
+            bg = '#ffe4e6';
+            border = '#e11d48';
+            statusText = room.daysUnpaid > 0 ? 'NUNGGAK!' : `SETOR ${formatRp(room.pendingRent)}`;
+            statusColor = '#9f1239';
+          } else {
+            bg = '#dcfce7';
+            border = '#16a34a';
+            statusText = room.tenant ? room.tenant.name.split(' ')[0] : 'TERISI';
+            statusColor = '#166534';
+          }
+        }
+
+        ctx.fillStyle = bg;
+        roundRectPath(ctx, x, y, rw, rh, 10);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = border;
+        ctx.stroke();
+
+        // Room title
+        ctx.fillStyle = '#1c1917';
+        ctx.font = '700 12px Inter, sans-serif';
+        const shortName = room.name.replace(' (Ex-Gudang)', '');
+        ctx.fillText(shortName, x + 8, y + 18);
+
+        // Status pill text
+        ctx.fillStyle = statusColor;
+        ctx.font = '700 10px Inter, sans-serif';
+        ctx.fillText(statusText, x + 8, y + 34);
+
+        // Daily rent & furniture level
+        if (room.status !== 'locked' && rh > 52) {
+          ctx.fillStyle = '#57534e';
+          ctx.font = '500 10px Inter, sans-serif';
+          ctx.fillText(`${formatRp(getRoomDailyRate(room))}/hr • P${room.furnitureLevel}`, x + 8, y + rh - 9);
+        } else if (room.status === 'locked' && rh > 52) {
+          ctx.fillStyle = '#78716c';
+          ctx.font = '600 10px Inter, sans-serif';
+          ctx.fillText(`Buka ${formatRp(room.unlockCost)}`, x + 8, y + rh - 9);
+        }
+
+        canvasHitboxes.push({
+          x, y, w: rw, h: rh,
+          action: () => openModal('roomDetail', room.id)
+        });
+      }
+
+      if (topRow.length > 0) {
+        const rw = (w - padX * 2 - gapX * (topRow.length - 1)) / topRow.length;
+        topRow.forEach((room, idx) => {
+          drawRoomBox(room, padX + idx * (rw + gapX), roomAreaTop, rw, roomH);
+        });
+      }
+
+      if (botRow.length > 0) {
+        const rw = (w - padX * 2 - gapX * (botRow.length - 1)) / botRow.length;
+        botRow.forEach((room, idx) => {
+          drawRoomBox(room, padX + idx * (rw + gapX), botRowTop, rw, roomH);
+        });
+      }
+
+      // Bottom Front & Common Zones (Warung, Satpam, Ruang Bersama)
+      const zoneY = h - 76;
+      const zoneH = 58;
+      const zoneW = (w - padX * 2 - gapX * 2) / 3;
+
+      // Zone 1: Warung
+      const warungBg = state.warung.open
+        ? (state.warung.pendingCash > 0 ? '#fef08a' : '#ffedd5')
+        : '#f5f5f4';
+      const warungBorder = state.warung.open ? '#ea580c' : '#a8a29e';
+      ctx.fillStyle = warungBg;
+      roundRectPath(ctx, padX, zoneY, zoneW, zoneH, 10);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = warungBorder;
+      ctx.stroke();
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '700 11px Inter, sans-serif';
+      ctx.fillText('🍜 Warung Depan', padX + 8, zoneY + 18);
+      ctx.fillStyle = state.warung.open ? '#9a3412' : '#57534e';
+      ctx.font = '600 10px Inter, sans-serif';
+      ctx.fillText(
+        state.warung.open
+          ? (state.warung.pendingCash > 0 ? `Kas: ${formatRp(state.warung.pendingCash)}` : `Buka (Lv.${state.warung.level})`)
+          : `Buka ${formatRp(state.warung.openCost)}`,
+        padX + 8,
+        zoneY + 36
+      );
+      canvasHitboxes.push({ x: padX, y: zoneY, w: zoneW, h: zoneH, action: () => openModal('warung') });
+
+      // Zone 2: Pos Satpam
+      const satpamX = padX + zoneW + gapX;
+      ctx.fillStyle = state.satpam.hired ? '#e0f2fe' : '#f5f5f4';
+      roundRectPath(ctx, satpamX, zoneY, zoneW, zoneH, 10);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = state.satpam.hired ? '#0284c7' : '#a8a29e';
+      ctx.stroke();
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '700 11px Inter, sans-serif';
+      ctx.fillText('🛡️ Pos Satpam', satpamX + 8, zoneY + 18);
+      ctx.fillStyle = state.satpam.hired ? '#075985' : '#57534e';
+      ctx.font = '600 10px Inter, sans-serif';
+      ctx.fillText(state.satpam.hired ? 'Aktif & Menjaga' : 'Belum Ada Penjaga', satpamX + 8, zoneY + 36);
+      canvasHitboxes.push({ x: satpamX, y: zoneY, w: zoneW, h: zoneH, action: () => openModal('facilities') });
+
+      // Zone 3: Ruang Bersama
+      const commonX = padX + (zoneW + gapX) * 2;
+      const facCount = (state.facilities.dapur > 0 ? 1 : 0) + (state.facilities.wifiCuci > 0 ? 1 : 0) + (state.facilities.mushola > 0 ? 1 : 0);
+      ctx.fillStyle = facCount > 0 ? '#f3e8ff' : '#f5f5f4';
+      roundRectPath(ctx, commonX, zoneY, zoneW, zoneH, 10);
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = facCount > 0 ? '#9333ea' : '#a8a29e';
+      ctx.stroke();
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '700 11px Inter, sans-serif';
+      ctx.fillText('🏡 Ruang Bersama', commonX + 8, zoneY + 18);
+      ctx.fillStyle = facCount > 0 ? '#6b21a8' : '#57534e';
+      ctx.font = '600 10px Inter, sans-serif';
+      ctx.fillText(`${facCount}/3 Fasilitas Aktif`, commonX + 8, zoneY + 36);
+      canvasHitboxes.push({ x: commonX, y: zoneY, w: zoneW, h: zoneH, action: () => openModal('facilities') });
+    }
+
+    function initCanvasInteraction() {
+      const canvas = document.getElementById('kosCanvas');
+      if (!canvas) return;
+      canvas.addEventListener('click', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        for (let i = canvasHitboxes.length - 1; i >= 0; i--) {
+          const hb = canvasHitboxes[i];
+          if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) {
+            hb.action();
+            break;
+          }
+        }
+      });
+      window.addEventListener('resize', resizeAndDrawCanvas);
+    }
+
+    /*************************************************************************
+     * UI RENDERERS (HUD, CARDS, SIDEBAR, MODALS)
+     *************************************************************************/
+    function renderHud() {
+      document.getElementById('hudLevel').textContent = state.level;
+      document.getElementById('hudXp').textContent = state.xp;
+      const needed = getXpNeeded(state.level);
+      document.getElementById('hudXpNext').textContent = needed;
+      const pct = Math.min(100, Math.round((state.xp / needed) * 100));
+      document.getElementById('hudXpPct').textContent = `${pct}%`;
+      document.getElementById('hudXpBar').style.width = `${pct}%`;
+
+      const kasEl = document.getElementById('hudKas');
+      kasEl.textContent = formatRp(state.kas);
+      kasEl.className = state.kas < 0
+        ? 'text-sm sm:text-base font-extrabold text-rose-400 tabular-nums'
+        : 'text-sm sm:text-base font-extrabold text-emerald-400 tabular-nums';
+
+      document.getElementById('hudDay').textContent = state.day;
+      document.getElementById('hudDate').textContent = formatGameDate(state.day);
+      document.getElementById('hudCycleDay').textContent = state.cycleDay;
+
+      const unlockedRooms = state.rooms.filter(r => r.status !== 'locked');
+      const occupiedRooms = state.rooms.filter(r => r.status === 'occupied');
+      document.getElementById('hudOccupancy').textContent = `${occupiedRooms.length} / ${unlockedRooms.length} Kamar`;
+      document.getElementById('hudReputation').textContent = state.reputation;
+
+      document.getElementById('badgeApplicants').textContent = state.applicants.length;
+      const dramaBadge = document.getElementById('badgeDrama');
+      if (state.activeDramas.length > 0) {
+        dramaBadge.classList.remove('hidden');
+        dramaBadge.textContent = state.activeDramas.length;
+      } else {
+        dramaBadge.classList.add('hidden');
+      }
+
+      const tab1 = document.getElementById('tabFloor1');
+      const tab2 = document.getElementById('tabFloor2');
+      if (state.activeFloor === 1) {
+        tab1.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-900 text-white transition';
+        tab2.className = `px-3 py-1.5 rounded-xl text-xs font-bold transition ${state.floor2Unlocked ? 'bg-stone-100 hover:bg-stone-200 text-stone-700' : 'bg-amber-100 hover:bg-amber-200 text-amber-900'}`;
+      } else {
+        tab2.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-900 text-white transition';
+        tab1.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 transition';
+      }
+      tab2.textContent = state.floor2Unlocked ? 'Lantai 2' : `🔒 Buka Lantai 2 (${formatRp(state.floor2UnlockCost)})`;
+
+      renderSpeedButtons();
+    }
+
+    function renderRoomCards() {
+      const grid = document.getElementById('roomCardsGrid');
+      const titleEl = document.getElementById('roomGridTitle');
+      if (!grid || !titleEl) return;
+
+      titleEl.textContent = `Daftar Kamar — Lantai ${state.activeFloor}`;
+      const rooms = state.rooms.filter(r => r.floor === state.activeFloor);
+
+      let pendingTotal = 0;
+      state.rooms.forEach(r => { pendingTotal += r.pendingRent; });
+      const pendingLabel = document.getElementById('totalPendingRentLabel');
+      if (pendingLabel) pendingLabel.textContent = formatRp(pendingTotal);
+
+      grid.innerHTML = rooms.map(room => {
+        const tier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel) || FURNITURE_TIERS[0];
+        const rate = getRoomDailyRate(room);
+
+        if (room.status === 'locked') {
+          return `
+            <div class="rounded-2xl border border-stone-200 bg-stone-50/90 p-3.5 flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="font-extrabold text-stone-700 text-sm">${room.name}</span>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-stone-200 text-stone-700">Terkunci</span>
+                </div>
+                <p class="text-xs text-stone-500 mt-1">Renovasi ruang gudang/kosong menjadi kamar layak huni (Tarif dasar ${formatRp(room.baseRent)}/hr).</p>
+              </div>
+              <button onclick="unlockRoom('${room.id}')" class="game-btn w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shadow-sm">
+                🔨 Renovasi (${formatRp(room.unlockCost)})
+              </button>
+            </div>
+          `;
+        }
+
+        if (room.status === 'vacant') {
+          return `
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 flex flex-col justify-between gap-3">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="font-extrabold text-stone-900 text-sm">${room.name}</span>
+                  <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">Kosong</span>
+                </div>
+                <div class="text-xs text-stone-600 mt-1">Tarif: <strong class="text-stone-900">${formatRp(rate)}</strong> / hari</div>
+                <div class="text-[11px] text-stone-500 mt-0.5">Perabotan Lv.${room.furnitureLevel}: ${tier.name}</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button onclick="openModal('applicants', '${room.id}')" class="game-btn flex-1 py-2 px-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs">
+                  + Isi Penghuni
+                </button>
+                <button onclick="openModal('roomDetail', '${room.id}')" class="game-btn py-2 px-2.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-bold text-xs">
+                  Detail
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        // Occupied
+        const t = room.tenant;
+        const pers = PERSONALITIES[t.personality] || PERSONALITIES.Kalem;
+        const moodColor = t.mood >= 70 ? 'bg-emerald-500' : (t.mood >= 40 ? 'bg-amber-500' : 'bg-rose-500');
+
+        return `
+          <div class="rounded-2xl border ${room.pendingRent > 0 || room.daysUnpaid > 0 ? 'border-rose-300 bg-rose-50/30' : 'border-emerald-200 bg-emerald-50/25'} p-3.5 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-extrabold text-stone-900 text-sm">${room.name}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${pers.badge}">${t.personality}</span>
+              </div>
+              <div class="text-xs font-bold text-stone-800 mt-1">${t.name} <span class="font-normal text-stone-500">• ${t.profession}</span></div>
+              <div class="flex items-center justify-between text-[11px] text-stone-600 mt-1.5">
+                <span>Tarif: <strong>${formatRp(rate)}</strong>/hr</span>
+                <span>Mood: <strong>${t.mood}%</strong></span>
+              </div>
+              <div class="w-full h-1.5 bg-stone-200 rounded-full overflow-hidden mt-1">
+                <div class="h-full ${moodColor} rounded-full transition-all duration-300" style="width: ${t.mood}%"></div>
+              </div>
+              ${room.daysUnpaid > 0 ? `<div class="text-[11px] font-bold text-rose-700 mt-1.5">⚠️ Menunggak ${room.daysUnpaid} hari!</div>` : ''}
+            </div>
+
+            <div class="flex gap-1.5">
+              ${room.pendingRent > 0
+                ? `<button onclick="collectRoomRent('${room.id}')" class="game-btn flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-sm">
+                    💰 Tarik ${formatRp(room.pendingRent)}
+                   </button>`
+                : `<button onclick="openModal('roomDetail', '${room.id}')" class="game-btn flex-1 py-2 px-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs">
+                    Kelola Kamar
+                   </button>`
+              }
+              <button onclick="openModal('roomDetail', '${room.id}')" class="game-btn py-2 px-2.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-bold text-xs">
+                ⚙️
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAreaCards() {
+      const frontEl = document.getElementById('frontAreaCards');
+      const commonEl = document.getElementById('commonAreaCards');
+      if (!frontEl || !commonEl) return;
+
+      // Front area: Warung + Satpam
+      frontEl.innerHTML = `
+        <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-xs sm:text-sm text-stone-900">🍜 Warung Depan Kos ${state.warung.open ? `(Lv.${state.warung.level})` : '(Tutup)'}</div>
+            <div class="text-[11px] text-stone-600 mt-0.5">
+              ${state.warung.open
+                ? `Kas Warung siap tarik: <strong class="text-emerald-700">${formatRp(state.warung.pendingCash)}</strong>`
+                : `Modal buka: <strong>${formatRp(state.warung.openCost)}</strong> • Jual snack, kopi & mie`}
+            </div>
+          </div>
+          <button onclick="openModal('warung')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs">
+            ${state.warung.open ? 'Kelola' : 'Buka'}
+          </button>
+        </div>
+
+        <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-xs sm:text-sm text-stone-900">🛡️ Pos Satpam & Kebersihan</div>
+            <div class="text-[11px] text-stone-600 mt-0.5">
+              ${state.satpam.hired
+                ? `Aktif • Iuran bulanan ${formatRp(state.satpam.monthlyCost)}/bln`
+                : `Belum ada penjaga • Biaya awal ${formatRp(state.satpam.hireCost)}`}
+            </div>
+          </div>
+          <button onclick="openModal('facilities')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs">
+            ${state.satpam.hired ? 'Detail' : 'Rekrut'}
+          </button>
+        </div>
+      `;
+
+      // Common facilities summary
+      commonEl.innerHTML = Object.keys(COMMON_FACILITY_DEFS).map(key => {
+        const def = COMMON_FACILITY_DEFS[key];
+        const lvl = state.facilities[key] || 0;
+        const spec = def.levels[lvl];
+        return `
+          <div class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-xs sm:text-sm text-stone-900">${def.icon} ${def.name}</div>
+              <div class="text-[11px] text-stone-600 mt-0.5">Status: <strong>${spec.label}</strong> • +${formatRp(spec.billAdd)}/bln</div>
+            </div>
+            <button onclick="openModal('facilities')" class="game-btn shrink-0 px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs">
+              Upgrade
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSidebar() {
+      let pendingRent = 0;
+      const moods = [];
+      state.rooms.forEach(r => {
+        pendingRent += r.pendingRent;
+        if (r.status === 'occupied' && r.tenant) moods.push(r.tenant.mood);
+      });
+
+      const bills = getEstimatedMonthlyBills();
+      document.getElementById('summaryPendingRent').textContent = formatRp(pendingRent);
+      document.getElementById('summaryMonthlyBills').textContent = formatRp(bills.total);
+
+      const warungEl = document.getElementById('summaryWarungIncome');
+      if (state.warung.open) {
+        const occupied = state.rooms.filter(r => r.status === 'occupied').length;
+        const estDaily = Math.round((state.warung.dailyBaseIncome * (1 + (state.warung.level - 1) * 0.35) * (1 + occupied * 0.08) * (0.8 + state.reputation / 200)) / 1000) * 1000;
+        warungEl.textContent = `~${formatRp(estDaily)}/hr`;
+      } else {
+        warungEl.textContent = 'Belum Buka';
+      }
+
+      const avgMoodEl = document.getElementById('summaryAvgMood');
+      if (moods.length > 0) {
+        const avg = Math.round(moods.reduce((a, b) => a + b, 0) / moods.length);
+        avgMoodEl.textContent = `${avg}% (${moods.length} org)`;
+      } else {
+        avgMoodEl.textContent = 'Belum ada';
+      }
+
+      const autoFilterCb = document.getElementById('autoFilterToggle');
+      if (autoFilterCb) autoFilterCb.checked = state.autoFilterMinBudget;
+
+      // Active drama feed
+      const dramaBox = document.getElementById('dramaFeedBox');
+      if (state.activeDramas.length === 0) {
+        dramaBox.innerHTML = `<div class="text-stone-500 bg-stone-50 rounded-xl p-3 border border-stone-200/70">Suasana kos tenang. Belum ada drama atau kejadian mendadak.</div>`;
+      } else {
+        dramaBox.innerHTML = state.activeDramas.slice(0, 2).map(d => `
+          <div class="rounded-xl border border-amber-300 bg-amber-50/80 p-3">
+            <div class="font-bold text-stone-900">${d.title}</div>
+            <p class="text-[11px] text-stone-700 mt-0.5">${d.desc}</p>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              ${d.choiceLabels.map((lbl, idx) => `
+                <button onclick="resolveDrama('${d.id}', ${idx})" class="game-btn px-2.5 py-1 rounded-lg ${idx === 0 ? 'bg-stone-900 text-white' : 'bg-white text-stone-800 border border-stone-300'} font-bold text-[11px]">
+                  ${lbl}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Activity log
+      const logBox = document.getElementById('activityLog');
+      logBox.innerHTML = state.logs.map(item => {
+        const dot = item.type === 'success' ? '🟢' : (item.type === 'warning' ? '🟡' : (item.type === 'error' ? '🔴' : '🔵'));
+        return `
+          <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200/60 flex items-start gap-2">
+            <span class="text-xs leading-tight mt-0.5">${dot}</span>
+            <div class="flex-1 leading-snug text-stone-700">
+              <span class="font-bold text-stone-900">[Hari ${item.day}]</span> ${item.text}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderHud();
+      renderRoomCards();
+      renderAreaCards();
+      renderSidebar();
+      resizeAndDrawCanvas();
+    }
+
+    /*************************************************************************
+     * MODAL SYSTEM
+     *************************************************************************/
+    let currentModalType = null;
+    let currentModalParam = null;
+
+    function openModal(type, param = null) {
+      currentModalType = type;
+      currentModalParam = param;
+      const overlay = document.getElementById('modalOverlay');
+      renderModalContent(type, param);
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    }
+
+    function closeModal() {
+      currentModalType = null;
+      currentModalParam = null;
+      const overlay = document.getElementById('modalOverlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+    }
+
+    function handleOverlayClick(e) {
+      if (e.target && e.target.id === 'modalOverlay') {
+        closeModal();
+      }
+    }
+
+    function renderModalContent(type, param) {
+      const titleEl = document.getElementById('modalTitle');
+      const bodyEl = document.getElementById('modalBody');
+
+      if (type === 'ads') {
+        titleEl.textContent = '📣 Pasang Iklan & Promosi Kos';
+        bodyEl.innerHTML = `
+          <p class="text-xs sm:text-sm text-stone-600">Pilih media promosi untuk menarik calon penghuni baru dan meningkatkan reputasi kosan.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${AD_CHANNELS.map(ch => `
+              <div class="rounded-2xl border border-stone-200 p-3.5 flex flex-col justify-between gap-3 bg-stone-50/60">
+                <div>
+                  <div class="font-extrabold text-stone-900 text-sm">${ch.name}</div>
+                  <p class="text-xs text-stone-600 mt-1">${ch.desc}</p>
+                  <div class="mt-2 flex flex-wrap gap-1.5 text-[11px] font-bold">
+                    <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">+${ch.applicantsCount} Pelamar</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900">+${ch.reputationGain} Reputasi</span>
+                  </div>
+                </div>
+                <button onclick="runAdCampaign('${ch.id}')" class="game-btn w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs">
+                  Pasang Iklan (${formatRp(ch.cost)})
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      if (type === 'applicants') {
+        const preselectedRoomId = param || null;
+        const vacantRooms = state.rooms.filter(r => r.status === 'vacant');
+        const minVacantRate = vacantRooms.length > 0
+          ? Math.min(...vacantRooms.map(r => getRoomDailyRate(r)))
+          : 0;
+
+        let list = [...state.applicants];
+        if (state.autoFilterMinBudget && vacantRooms.length > 0) {
+          list = list.filter(a => a.budget >= minVacantRate);
+        }
+
+        titleEl.textContent = '🧑‍💼 Seleksi Calon Penghuni';
+        bodyEl.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-100 rounded-xl p-3 text-xs">
+            <div>
+              <strong>Kamar Kosong Tersedia:</strong> ${vacantRooms.length > 0 ? vacantRooms.map(r => `${r.name} (${formatRp(getRoomDailyRate(r))}/hr)`).join(', ') : 'Tidak ada kamar kosong'}
+            </div>
+            <label class="inline-flex items-center gap-1.5 font-bold text-stone-800 cursor-pointer">
+              <input type="checkbox" ${state.autoFilterMinBudget ? 'checked' : ''} onchange="toggleAutoFilter(this.checked)" class="w-4 h-4 accent-amber-600" />
+              Auto-filter anggaran >= tarif kamar kosong
+            </label>
+          </div>
+
+          ${list.length === 0 ? `
+            <div class="text-center py-8 bg-stone-50 rounded-2xl border border-stone-200">
+              <div class="text-2xl mb-1">📭</div>
+              <div class="font-bold text-stone-800">Tidak ada calon penghuni yang cocok saat ini.</div>
+              <p class="text-xs text-stone-500 mt-1">Coba pasang iklan baru atau matikan filter anggaran minimum.</p>
+              <button onclick="openModal('ads')" class="game-btn mt-3 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs">
+                📣 Buka Menu Iklan
+              </button>
+            </div>
+          ` : `
+            <div class="space-y-3">
+              ${list.map(app => {
+                const pers = PERSONALITIES[app.personality] || PERSONALITIES.Kalem;
+                const matchingRooms = vacantRooms.filter(r => app.budget >= getRoomDailyRate(r));
+                return `
+                  <div class="rounded-2xl border border-stone-200 p-3.5 bg-white shadow-2xs flex flex-col gap-2.5">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div class="font-extrabold text-stone-900 text-sm sm:text-base">${app.name}</div>
+                        <div class="text-xs text-stone-600">Profesi: <strong>${app.profession}</strong> • Risiko Drama: <strong>${app.risk}</strong></div>
+                      </div>
+                      <div class="text-right">
+                        <span class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${pers.badge}">${app.personality}</span>
+                        <div class="text-xs font-extrabold text-emerald-700 mt-1">Anggaran: ${formatRp(app.budget)}/hari</div>
+                      </div>
+                    </div>
+                    <p class="text-xs text-stone-500 bg-stone-50 rounded-lg px-2.5 py-1.5">${pers.desc}</p>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      ${matchingRooms.length > 0 ? `
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          ${matchingRooms.map(r => {
+                            const highlight = preselectedRoomId === r.id ? 'bg-emerald-600 hover:bg-emerald-500 text-white ring-2 ring-emerald-300' : 'bg-stone-900 hover:bg-stone-800 text-white';
+                            return `
+                              <button onclick="acceptApplicant('${app.id}', '${r.id}')" class="game-btn px-3 py-1.5 rounded-xl ${highlight} font-bold text-xs">
+                                Terima ke ${r.name}
+                              </button>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : `
+                        <span class="text-xs text-rose-600 font-semibold">Anggaran belum mencukupi kamar kosong saat ini.</span>
+                      `}
+                      <button onclick="rejectApplicant('${app.id}')" class="game-btn px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs">
+                        Tolak
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        `;
+        return;
+      }
+
+      if (type === 'roomDetail') {
+        const room = state.rooms.find(r => r.id === param);
+        if (!room) return;
+        const tier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel) || FURNITURE_TIERS[0];
+        const nextTier = FURNITURE_TIERS.find(t => t.level === room.furnitureLevel + 1);
+        const rate = getRoomDailyRate(room);
+
+        titleEl.textContent = `🚪 ${room.name} (Lantai ${room.floor})`;
+        if (room.status === 'locked') {
+          bodyEl.innerHTML = `
+            <div class="rounded-2xl bg-stone-100 p-4 space-y-2">
+              <div class="font-bold text-stone-900">Status: Terkunci / Belum Direnovasi</div>
+              <p class="text-xs text-stone-600">Renovasi area ini menjadi kamar kos layak huni dengan tarif dasar ${formatRp(room.baseRent)} per hari.</p>
+              <button onclick="unlockRoom('${room.id}')" class="game-btn mt-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs">
+                🔨 Renovasi Sekarang (${formatRp(room.unlockCost)})
+              </button>
+            </div>
+          `;
+          return;
+        }
+
+        bodyEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="rounded-xl border border-stone-200 p-3 bg-stone-50">
+              <div class="text-xs text-stone-500">Tarif Sewa Harian</div>
+              <div class="text-lg font-extrabold text-emerald-700">${formatRp(rate)} / hari</div>
+              <div class="text-xs text-stone-600 mt-1">Setoran tertunda: <strong>${formatRp(room.pendingRent)}</strong></div>
+            </div>
+            <div class="rounded-xl border border-stone-200 p-3 bg-stone-50">
+              <div class="text-xs text-stone-500">Perabotan Kamar (Lv.${room.furnitureLevel})</div>
+              <div class="text-sm font-extrabold text-stone-900">${tier.name}</div>
+              <div class="text-xs text-stone-600 mt-1">Bonus tarif +${formatRp(tier.addRent)}/hr • Mood +${tier.moodBonus}</div>
+            </div>
+          </div>
+
+          ${room.pendingRent > 0 ? `
+            <button onclick="collectRoomRent('${room.id}')" class="game-btn w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-sm shadow">
+              💰 Tarik Setoran ${formatRp(room.pendingRent)}
+            </button>
+          ` : ''}
+
+          <div class="rounded-2xl border border-stone-200 p-3.5">
+            <div class="font-bold text-stone-900 text-sm mb-1">Upgrade Perabotan Kamar</div>
+            ${nextTier ? `
+              <p class="text-xs text-stone-600 mb-2.5">Berikutnya: <strong>${nextTier.name}</strong> (+${formatRp(nextTier.addRent)}/hr, mood +${nextTier.moodBonus}).</p>
+              <button onclick="upgradeRoomFurniture('${room.id}')" class="game-btn px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs">
+                ⬆️ Upgrade Perabotan (${formatRp(tier.upgradeCost)})
+              </button>
+            ` : `
+              <p class="text-xs text-emerald-700 font-semibold">✨ Perabotan kamar ini sudah mencapai level tertinggi!</p>
+            `}
+          </div>
+
+          <div class="rounded-2xl border border-stone-200 p-3.5">
+            <div class="font-bold text-stone-900 text-sm mb-2">Info Penghuni</div>
+            ${room.status === 'occupied' && room.tenant ? `
+              <div class="space-y-1 text-xs text-stone-700">
+                <div>Nama: <strong>${room.tenant.name}</strong> (${room.tenant.profession})</div>
+                <div>Kepribadian: <strong>${room.tenant.personality}</strong> • Anggaran: <strong>${formatRp(room.tenant.budget)}/hr</strong></div>
+                <div>Mood Saat Ini: <strong>${room.tenant.mood}%</strong> • Masuk Hari ke-${room.tenant.moveInDay}</div>
+              </div>
+              <button onclick="evictTenant('${room.id}')" class="game-btn mt-3 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs">
+                🚪 Proses Check-Out / Kosongkan Kamar
+              </button>
+            ` : `
+              <p class="text-xs text-stone-500 mb-2.5">Kamar sedang kosong dan siap menerima penghuni baru.</p>
+              <button onclick="openModal('applicants', '${room.id}')" class="game-btn px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs">
+                🧑‍💼 Pilih Calon Penghuni
+              </button>
+            `}
+          </div>
+        `;
+        return;
+      }
+
+      if (type === 'warung') {
+        titleEl.textContent = '🍜 Warung Depan Kos';
+        if (!state.warung.open) {
+          bodyEl.innerHTML = `
+            <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-2.5">
+              <div class="font-extrabold text-stone-900 text-base">Buka Warung Snack, Kopi & Kebutuhan Kos</div>
+              <p class="text-xs sm:text-sm text-stone-700">Warung di depan pagar menghasilkan pemasukan harian otomatis dari anak kos dan warga sekitar.</p>
+              <div class="text-xs font-bold text-stone-800">Modal Buka: ${formatRp(state.warung.openCost)} • Estimasi Dasar: ~${formatRp(state.warung.dailyBaseIncome)}/hari</div>
+              <button onclick="openWarung()" class="game-btn mt-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs sm:text-sm">
+                🏪 Buka Warung Sekarang (${formatRp(state.warung.openCost)})
+              </button>
+            </div>
+          `;
+        } else {
+          bodyEl.innerHTML = `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-xl border border-stone-200 p-3.5 bg-stone-50">
+                <div class="text-xs text-stone-500">Pendapatan Warung Siap Tarik</div>
+                <div class="text-xl font-extrabold text-emerald-700 mt-0.5">${formatRp(state.warung.pendingCash)}</div>
+                <button onclick="collectWarungCash()" class="game-btn mt-2.5 w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs">
+                  💰 Tarik Hasil Warung
+                </button>
+              </div>
+              <div class="rounded-xl border border-stone-200 p-3.5 bg-stone-50">
+                <div class="text-xs text-stone-500">Level Warung Saat Ini</div>
+                <div class="text-xl font-extrabold text-stone-900 mt-0.5">Level ${state.warung.level}</div>
+                <p class="text-xs text-stone-600 mt-1">Semakin tinggi level warung & jumlah penghuni, omzet harian makin besar.</p>
+                <button onclick="upgradeWarung()" class="game-btn mt-2.5 w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs">
+                  ⬆️ Upgrade Warung (${formatRp(state.warung.upgradeCost)})
+                </button>
+              </div>
+            </div>
+          `;
+        }
+        return;
+      }
+
+      if (type === 'facilities') {
+        titleEl.textContent = '🏡 Fasilitas Bersama & Keamanan';
+        bodyEl.innerHTML = `
+          <div class="rounded-2xl border border-stone-200 p-3.5 bg-stone-50">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="font-extrabold text-stone-900 text-sm">🛡️ Pos Satpam & Kebersihan Lingkungan</div>
+                <p class="text-xs text-stone-600 mt-0.5">Menjaga keamanan kos, membantu ketertiban, dan menaikkan reputasi.</p>
+              </div>
+              ${state.satpam.hired
+                ? `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Aktif (${formatRp(state.satpam.monthlyCost)}/bln)</span>`
+                : `<button onclick="hireSatpam()" class="game-btn px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs">Rekrut (${formatRp(state.satpam.hireCost)})</button>`
+              }
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            ${Object.keys(COMMON_FACILITY_DEFS).map(key => {
+              const def = COMMON_FACILITY_DEFS[key];
+              const curLvl = state.facilities[key] || 0;
+              const curSpec = def.levels[curLvl];
+              const nextSpec = def.levels[curLvl + 1];
+              return `
+                <div class="rounded-2xl border border-stone-200 p-3.5">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div class="font-extrabold text-stone-900 text-sm">${def.icon} ${def.name}</div>
+                      <p class="text-xs text-stone-600 mt-0.5">${def.desc}</p>
+                      <div class="text-xs text-stone-700 mt-1.5">
+                        Saat ini: <strong>${curSpec.label}</strong> • Beban bulanan: <strong>${formatRp(curSpec.billAdd)}</strong> • Mood +${curSpec.moodEffect}
+                      </div>
+                    </div>
+                    ${nextSpec ? `
+                      <button onclick="upgradeFacility('${key}')" class="game-btn px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs shrink-0">
+                        ${nextSpec.label} (${formatRp(nextSpec.cost)})
+                      </button>
+                    ` : `
+                      <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">Maksimal</span>
+                    `}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      if (type === 'finance') {
+        const bills = getEstimatedMonthlyBills();
+        const daysLeft = 30 - state.cycleDay + 1;
+        titleEl.textContent = '💳 Keuangan & Tagihan Bulanan';
+        bodyEl.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+              <div class="text-xs text-emerald-800">Total Setoran Terkumpul</div>
+              <div class="text-base font-extrabold text-emerald-900 mt-0.5">${formatRp(state.stats.totalRentCollected)}</div>
+            </div>
+            <div class="rounded-xl bg-amber-50 border border-amber-200 p-3">
+              <div class="text-xs text-amber-800">Total Omzet Warung</div>
+              <div class="text-base font-extrabold text-amber-900 mt-0.5">${formatRp(state.stats.totalWarungEarned)}</div>
+            </div>
+            <div class="rounded-xl bg-rose-50 border border-rose-200 p-3">
+              <div class="text-xs text-rose-800">Total Tagihan Dibayar</div>
+              <div class="text-base font-extrabold text-rose-900 mt-0.5">${formatRp(state.stats.totalBillsPaid)}</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl border border-stone-200 p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <div class="font-extrabold text-stone-900 text-sm">Estimasi Tagihan Siklus 30 Hari</div>
+              <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700">Jatuh tempo dlm ${daysLeft} hari</span>
+            </div>
+            <div class="text-xs space-y-1.5 text-stone-700 pt-1">
+              <div class="flex justify-between"><span>Listrik Kos & Kamar</span><strong>${formatRp(bills.electricity)}</strong></div>
+              <div class="flex justify-between"><span>Air Bersih</span><strong>${formatRp(bills.water)}</strong></div>
+              <div class="flex justify-between"><span>Kebersihan & Satpam</span><strong>${formatRp(bills.sanitation)}</strong></div>
+              <div class="flex justify-between"><span>Fasilitas Bersama</span><strong>${formatRp(bills.facilities)}</strong></div>
+              <div class="border-t border-stone-200 pt-1.5 flex justify-between text-sm font-extrabold text-stone-900">
+                <span>Perkiraan Total / 30 Hari</span>
+                <span class="text-rose-700">${formatRp(bills.total)}</span>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (type === 'drama') {
+        titleEl.textContent = '🎭 Event & Drama Kosan';
+        if (state.activeDramas.length === 0) {
+          bodyEl.innerHTML = `
+            <div class="rounded-2xl bg-stone-50 border border-stone-200 p-6 text-center">
+              <div class="text-2xl mb-1">🌿</div>
+              <div class="font-bold text-stone-800">Tidak ada drama aktif saat ini.</div>
+              <p class="text-xs text-stone-500 mt-1">Kejadian acak seperti mati lampu, teman nginep, komplain bising, atau iuran RT bisa muncul seiring berjalannya hari.</p>
+            </div>
+          `;
+        } else {
+          bodyEl.innerHTML = state.activeDramas.map(d => `
+            <div class="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-extrabold text-stone-900 text-sm sm:text-base">${d.title}</div>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">Hari ke-${d.day}</span>
+              </div>
+              <p class="text-xs sm:text-sm text-stone-700">${d.desc}</p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                ${d.choiceLabels.map((lbl, idx) => `
+                  <button onclick="resolveDrama('${d.id}', ${idx})" class="game-btn px-3.5 py-2 rounded-xl ${idx === 0 ? 'bg-stone-900 hover:bg-stone-800 text-white' : 'bg-white hover:bg-stone-100 text-stone-800 border border-stone-300'} font-bold text-xs">
+                    ${lbl}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `).join('');
+        }
+        return;
+      }
+
+      if (type === 'unlockFloor2') {
+        titleEl.textContent = '🏗️ Bangun Lantai 2 Kosan';
+        bodyEl.innerHTML = `
+          <div class="rounded-2xl bg-amber-50 border border-amber-200 p-4 space-y-2.5">
+            <div class="font-extrabold text-stone-900 text-base">Ekspansi ke Lantai 2 (+4 Slot Kamar)</div>
+            <p class="text-xs sm:text-sm text-stone-700">Membuka akses Lantai 2 dengan Kamar 201–202 siap huni dan Kamar 203–204 yang bisa direnovasi, dengan tarif sewa lebih tinggi.</p>
+            <div class="text-xs font-bold text-stone-900">Biaya Pembangunan: ${formatRp(state.floor2UnlockCost)}</div>
+            <button onclick="unlockFloor2()" class="game-btn mt-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs sm:text-sm">
+              🏗️ Bangun Lantai 2 (${formatRp(state.floor2UnlockCost)})
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (type === 'resetConfirm') {
+        titleEl.textContent = '🔄 Reset Progres Permainan';
+        bodyEl.innerHTML = `
+          <div class="rounded-2xl bg-rose-50 border border-rose-200 p-4 space-y-3">
+            <div class="font-extrabold text-rose-900 text-base">Yakin ingin mereset seluruh progres kos?</div>
+            <p class="text-xs sm:text-sm text-rose-800">Semua kas, penghuni, level, bangunan, dan riwayat tersimpan di browser akan dihapus dan kembali ke Hari ke-1.</p>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button onclick="resetGame()" class="game-btn px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs sm:text-sm">
+                Ya, Reset Sekarang
+              </button>
+              <button onclick="closeModal()" class="game-btn px-4 py-2 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 font-bold text-xs sm:text-sm">
+                Batal
+              </button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    /*************************************************************************
+     * MAIN GAME LOOP (REQUESTANIMATIONFRAME)
+     *************************************************************************/
+    let lastFrameTime = null;
+
+    function gameLoop(timestamp) {
+      if (lastFrameTime === null) {
+        lastFrameTime = timestamp;
+      }
+      const dtSeconds = Math.min(0.25, (timestamp - lastFrameTime) / 1000);
+      lastFrameTime = timestamp;
+
+      if (state.speed > 0) {
+        // 1 in-game day takes ~12 seconds at 1x, ~6 seconds at 2x
+        const dayDuration = 12;
+        state.dayProgress += (dtSeconds * state.speed) / dayDuration;
+
+        if (state.dayProgress >= 1) {
+          const daysElapsed = Math.floor(state.dayProgress);
+          state.dayProgress -= daysElapsed;
+          for (let i = 0; i < daysElapsed; i++) {
+            advanceDay();
+          }
+          renderAll();
+        }
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // Bootstrapping
+    window.addEventListener('DOMContentLoaded', () => {
+      loadGame();
+      initCanvasInteraction();
+      renderAll();
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
